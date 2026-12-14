@@ -394,25 +394,38 @@ window.G = window.G || {};
     }
     const S = {}; for (const key of JKEYS) S[key] = J[key]; S.bat = J.bat; e._lastJ = S;
   }
-  // ---------------- character sprites (the player's own artwork) ----------------
-  // Front images are drawn as billboards for the standing poses; a back view, other teams' colours and the
-  // shirt text are generated from the same image at run time.
+  // ---------------- character sprites (the player's own artwork, front and back) ----------------
+  // Each character has a front and a back image. Other teams' colours and the shirt prints (team name on the
+  // front, surname and number on the back) are made from them at run time and cached.
+  // Boxes are [x0, y0, x1, y1] in image pixels: chest = team name, name/num = back print, wipe = old print to cover.
   const SPR = {
-    batter: { src: 'assets/batter.webp', cx: 0.555, h: 1.86, chest: [67, 154, 130, 178], head: [58, 2, 140, 102], kind: 'bat' },
-    umpire: { src: 'assets/umpire.webp', cx: 0.5, h: 1.84, head: [33, 40, 102, 106], brim: [12, 30, 124, 58], torso: [30, 112, 104, 214], kind: 'ump' },
-    bowler: { src: 'assets/bowler.webp', cx: 0.5, h: 1.82, chest: [60, 157, 130, 181], head: [48, 0, 140, 108], kind: 'bowl' },
-    fielder: { src: 'assets/fielder.webp', gloves: [[18, 218, 78, 286], [144, 218, 202, 286]], cx: 0.5, h: 1.62, chest: [74, 164, 156, 190], head: [68, 44, 162, 114], kind: 'f' },
+    batter: {
+      f: { src: 'assets/batter_f.webp', cx: 0.58, h: 1.869, waist: 236, chest: [112, 166, 158, 188], kind: 'bat' },
+      b: { src: 'assets/batter_b.webp', cx: 0.42, h: 1.865, waist: 232, wipe: [36, 130, 114, 207], name: [40, 134, 110, 156], num: [40, 160, 110, 204], kind: 'bat' },
+    },
+    bowler: {
+      f: { src: 'assets/bowler_f.webp', sh: [0.2, 0.27], cx: 0.52, h: 1.846, waist: 228, chest: [58, 163, 130, 187], kind: 'bowl' },
+      b: { src: 'assets/bowler_b.webp', sh: [0.8, 0.27], cx: 0.54, h: 1.827, waist: 230, wipe: [58, 126, 136, 154], name: [62, 128, 132, 152], num: [64, 158, 130, 196], kind: 'bowl' },
+    },
+    umpire: {
+      f: { src: 'assets/umpire_f.webp', cx: 0.5, h: 1.921, kind: 'ump' },
+      b: { src: 'assets/umpire_b.webp', cx: 0.5, h: 1.911, kind: 'ump' },
+    },
+    fielder: {
+      f: { src: 'assets/fielder_f.webp', cx: 0.5, h: 1.743, chest: [64, 163, 136, 182], gloves: [[18, 212, 72, 278], [128, 212, 182, 278]], kind: 'f' },
+      b: { src: 'assets/fielder_b.webp', cx: 0.5, h: 1.729, name: [56, 124, 128, 144], num: [58, 148, 126, 186], gloves: [[8, 210, 48, 276], [132, 210, 174, 276]], kind: 'f' },
+    },
   };
-  for (const k of Object.keys(SPR)) { const sp = SPR[k]; sp.img = new Image(); sp.img.onload = () => { sp.ok = true; }; sp.img.src = sp.src; }
+  for (const k of Object.keys(SPR)) for (const side of ['f', 'b']) { const sp = SPR[k][side]; sp.img = new Image(); sp.img.onload = () => { sp.ok = true; }; sp.img.src = sp.src; }
   const SPC = new Map();
   const hex = c => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
   function hsv(r, g, b) { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0; if (d) { if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4; h *= 60; if (h < 0) h += 360; } return [h, mx ? d / mx : 0, mx / 255]; }
   function fitText(x, txt, w, weight, max) { let fs = max; x.font = `${weight} ${fs}px system-ui,Arial,sans-serif`; const mw = x.measureText(txt).width; if (mw > w) { fs *= w / mw; x.font = `${weight} ${fs}px system-ui,Arial,sans-serif`; } return fs; }
-  // build (once) the canvas for one sprite / kit / side
-  function spriteCanvas(sp, k, back, flip) {
-    const team = sp.kind === 'ump' ? 'ump' : [k.shirt, k.sleeve, k.trim, k.helmetCol, k.chest].join('|');
-    const bare = sp.gloves && !k.gloves;
-    const key = sp.src + '|' + team + (flip ? '|F' : '') + (bare ? '|H' : '') + (back ? '|B|' + (k.num ?? '') + '|' + (k.surname || '') + '|' + ((k.look && k.look.hairCol) || '') : '');
+  // build (once) the canvas for one image / kit / mirroring
+  function spriteCanvas(sp, k, flip) {
+    const bare = sp.gloves && !k.gloves, prints = !!(sp.name || sp.num);
+    const team = sp.kind === 'ump' ? 'ump' : [k.shirt, k.pants, k.sleeve, k.trim, k.helmetCol, k.chest].join('|');
+    const key = sp.src + '|' + team + (flip ? '|F' : '') + (bare ? '|H' : '') + (prints ? '|' + (k.num ?? '') + '|' + (k.surname || '') : '');
     let c = SPC.get(key); if (c) return c;
     const im = sp.img, W = im.naturalWidth, H = im.naturalHeight;
     c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
@@ -420,18 +433,18 @@ window.G = window.G || {};
     const native = sp.kind === 'ump' || ((sp.kind === 'bat' || sp.kind === 'bowl') && k.chest === 'INDIA' && k.shirt === '#1f5fd1') || (sp.kind === 'f' && k.chest === 'AUSTRALIA' && k.shirt === '#f3c614');
     if (!native) { // recolour the kit, keeping the artwork's shading
       const d = x.getImageData(0, 0, W, H), px = d.data;
-      const shirt = hex(k.shirt), second = hex(k.sleeve || k.pants || '#333333'), trim = hex(k.trim || '#ffffff'), helm = hex(k.helmetCol || k.sleeve || '#222222');
+      const shirt = hex(k.shirt), pants = hex(k.pants || k.shirt), wy = (sp.waist || 1e9) * W * 4, second = hex(k.sleeve || k.pants || '#333333'), trim = hex(k.trim || '#ffffff'), helm = hex(k.helmetCol || k.sleeve || '#222222');
       for (let i = 0; i < px.length; i += 4) {
         if (px[i + 3] < 10) continue;
         const r = px[i], g = px[i + 1], b = px[i + 2], [h, sat, val] = hsv(r, g, b);
         let to = null, ref = 1;
         if (sp.kind === 'f') { if (h >= 38 && h <= 72 && sat > 0.45 && val > 0.45) { to = shirt; ref = 0.92; } else if (h >= 95 && h <= 175 && sat > 0.3) { to = second; ref = 0.45; } }
-        else { if (h >= 195 && h <= 240 && sat > 0.4 && val > 0.42) { to = shirt; ref = sp.kind === 'bowl' ? 0.78 : 0.8; } else if (h >= 200 && h <= 255 && sat > 0.3 && val <= 0.42) { to = helm; ref = 0.3; } else if (h >= 8 && h <= 34 && sat > 0.72 && val > 0.7) { to = trim; ref = 0.95; } }
+        else { if (h >= 195 && h <= 240 && sat > 0.4 && val > 0.42) { to = i >= wy ? pants : shirt; ref = 0.78; } else if (h >= 200 && h <= 255 && sat > 0.3 && val <= 0.42) { to = helm; ref = 0.3; } else if (h >= 8 && h <= 34 && sat > 0.72 && val > 0.7) { to = trim; ref = 0.95; } }
         if (to) { const f = Math.min(1.35, val / ref); px[i] = Math.min(255, to[0] * f); px[i + 1] = Math.min(255, to[1] * f); px[i + 2] = Math.min(255, to[2] * f); }
       }
       x.putImageData(d, 0, 0);
     }
-    if (bare) { // only the keeper wears gloves: paint the others' hands in skin
+    if (bare) { // only the keeper wears gloves: everyone else gets bare hands
       const sk = hex('#c98e66');
       for (const [gx0, gy0, gx1, gy1] of sp.gloves) {
         const d = x.getImageData(gx0, gy0, gx1 - gx0, gy1 - gy0), q = d.data;
@@ -440,97 +453,95 @@ window.G = window.G || {};
         x.putImageData(d, gx0, gy0);
       }
     }
+    // text is written un-mirrored even when the whole image is flipped on screen
     const say = (txt, cx, cy, fill, stroke, lw) => { x.save(); if (flip) { x.translate(cx, 0); x.scale(-1, 1); x.translate(-cx, 0); } x.lineWidth = lw; x.strokeStyle = stroke; x.lineJoin = 'round'; x.strokeText(txt, cx, cy); x.fillStyle = fill; x.fillText(txt, cx, cy); x.restore(); };
-    const chestFill = () => { // cover the printed team name with plain shirt colour
-      const [x0, y0, x1, y1] = sp.chest; const sc = x.getImageData(Math.round((x0 + x1) / 2), y0 - 4, 1, 1).data;
-      x.fillStyle = `rgb(${sc[0]},${sc[1]},${sc[2]})`; x.fillRect(x0 - 2, y0 - 1, x1 - x0 + 4, y1 - y0 + 2);
+    const cover = ([x0, y0, x1, y1]) => { // plain shirt colour, sampled just above the old print
+      const sc = x.getImageData(Math.round((x0 + x1) / 2), Math.max(0, y0 - 4), 1, 1).data;
+      x.fillStyle = `rgb(${sc[0]},${sc[1]},${sc[2]})`; x.fillRect(x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2);
     };
-    if (sp.chest && (!native || flip) && !back) { // print this team's name (also when the artwork is mirrored)
-      chestFill(); const [x0, y0, x1, y1] = sp.chest;
-      const fs = fitText(x, k.chest, x1 - x0, 900, y1 - y0); x.textAlign = 'center'; x.textBaseline = 'middle';
-      say(k.chest, (x0 + x1) / 2, (y0 + y1) / 2 + 1, sp.kind === 'f' && native ? (k.sleeve || k.trim) : k.trim, 'rgba(15,20,30,0.8)', Math.max(1, fs * 0.12));
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    const ink = sp.kind === 'f' ? (native ? '#1f6b3a' : k.trim) : k.trim, OLt = 'rgba(15,20,30,0.82)';
+    if (sp.chest && (!native || flip)) { // this team's name on the front
+      cover(sp.chest); const [x0, y0, x1, y1] = sp.chest;
+      const fs = fitText(x, k.chest, x1 - x0, 900, y1 - y0); say(k.chest, (x0 + x1) / 2, (y0 + y1) / 2 + 1, sp.kind === 'f' && native ? '#1f6b3a' : k.trim, OLt, Math.max(1, fs * 0.12));
     }
-    if (back) { // back of the head + name and number on the shirt
-      const [hx0, hy0, hx1, hy1] = sp.head, cxH = (hx0 + hx1) / 2, rx = (hx1 - hx0) / 2, ry = (hy1 - hy0) / 2, cyH = (hy0 + hy1) / 2;
-      const hairC = (k.look && k.look.hairCol) || '#3a2516', OLc = 'rgba(35,22,15,0.9)';
-      const px1 = (X, Y) => { const d = x.getImageData(Math.round(X), Math.round(Y), 1, 1).data; return `rgb(${d[0]},${d[1]},${d[2]})`; };
-      if (sp.torso) { // plain back of the shirt: wipe buttons, pocket and badge row by row
-        const [tx0, ty0, tx1, ty1] = sp.torso, d = x.getImageData(tx0, ty0, tx1 - tx0, ty1 - ty0), q = d.data, w = tx1 - tx0;
-        for (let yy = 0; yy < ty1 - ty0; yy++) { const L = (yy * w) * 4, R = (yy * w + w - 1) * 4;
-          for (let xx = 1; xx < w - 1; xx++) { const t = xx / (w - 1), o = (yy * w + xx) * 4; for (let ch = 0; ch < 3; ch++) q[o + ch] = q[L + ch] * (1 - t) + q[R + ch] * t; } }
-        x.putImageData(d, tx0, ty0);
-      }
-      const skin = sp.kind === 'bat' ? '#b98060' : sp.kind === 'ump' ? px1(cxH, hy1 - 8) : '#c98e66';
-      x.save(); x.globalCompositeOperation = 'destination-out'; x.beginPath(); x.ellipse(cxH, cyH, rx * 1.04, ry * 1.04, 0, 0, 6.283); x.fill(); x.restore();
-      x.lineWidth = 2.2; x.strokeStyle = OLc;
-      if (sp.kind === 'bat') {
-        const hc = native ? '#1d2f66' : `rgb(${hex(k.helmetCol || '#222222').join(',')})`;
-        x.fillStyle = skin; x.fillRect(cxH - rx * 0.3, cyH + ry * 0.5, rx * 0.6, ry * 0.56); x.strokeRect(cxH - rx * 0.3, cyH + ry * 0.5, rx * 0.6, ry * 0.56);
-        const gH = x.createRadialGradient(cxH - rx * 0.3, cyH - ry * 0.5, 2, cxH, cyH, rx * 1.1); gH.addColorStop(0, shade(hc.startsWith('#') ? hc : '#1d2f66', 0.25)); gH.addColorStop(1, hc.startsWith('#') ? hc : '#1d2f66');
-        x.fillStyle = hc.startsWith('#') ? gH : hc; x.beginPath(); x.ellipse(cxH, cyH - ry * 0.08, rx * 0.98, ry * 0.9, 0, 0, 6.283); x.fill(); x.stroke();
-        x.fillStyle = 'rgba(0,0,0,0.25)'; x.beginPath(); x.ellipse(cxH, cyH + ry * 0.62, rx * 0.8, ry * 0.18, 0, 0, Math.PI); x.fill(); // neck guard
-        x.fillStyle = 'rgba(255,255,255,0.22)'; x.beginPath(); x.ellipse(cxH - rx * 0.35, cyH - ry * 0.52, rx * 0.3, ry * 0.13, -0.4, 0, 6.283); x.fill();
-      } else {
-        x.fillStyle = skin; // neck and ears
-        x.beginPath(); x.rect(cxH - rx * 0.36, cyH + ry * 0.3, rx * 0.72, ry * 0.8); x.fill(); x.stroke();
-        for (const sx of [-1, 1]) { x.beginPath(); x.ellipse(cxH + sx * rx * 0.86, cyH + ry * 0.04, rx * 0.14, ry * 0.2, 0, 0, 6.283); x.fill(); x.stroke(); }
-        const gh = x.createRadialGradient(cxH - rx * 0.2, cyH - ry * 0.45, 2, cxH, cyH, rx); gh.addColorStop(0, shade(hairC.length === 7 ? hairC : '#3a2516', 0.28)); gh.addColorStop(1, hairC.length === 7 ? hairC : '#3a2516');
-        x.fillStyle = gh; x.beginPath(); x.ellipse(cxH, cyH - ry * 0.06, rx * 0.84, ry * 0.86, 0, 0, 6.283); x.fill(); x.stroke();
-        x.fillStyle = skin; x.beginPath(); x.ellipse(cxH, cyH + ry * 0.86, rx * 0.34, ry * 0.16, 0, Math.PI, 0); x.fill(); // nape
-        x.strokeStyle = 'rgba(0,0,0,0.25)'; x.lineWidth = 1.4; for (let h2 = -2; h2 <= 2; h2++) { x.beginPath(); x.moveTo(cxH + h2 * rx * 0.18, cyH - ry * 0.5); x.quadraticCurveTo(cxH + h2 * rx * 0.24, cyH + ry * 0.1, cxH + h2 * rx * 0.2, cyH + ry * 0.62); x.stroke(); }
-        x.lineWidth = 2.2; x.strokeStyle = OLc;
-        if (sp.brim) { // back half of the hat brim sits in front of the head
-          const [bx0, by0, bx1, by1] = sp.brim, bc = px1(bx0 + 6, (by0 + by1) / 2);
-          x.fillStyle = bc; x.beginPath(); x.ellipse((bx0 + bx1) / 2, (by0 + by1) / 2, (bx1 - bx0) / 2, (by1 - by0) / 2, 0, 0, Math.PI); x.fill(); x.stroke();
-        }
-        if (sp.kind === 'f') { // cap seen from behind: crown band and strap gap
-          const cc = px1(cxH, hy0 - 22);
-          x.fillStyle = cc; x.beginPath(); x.moveTo(hx0 + rx * 0.1, hy0 + ry * 0.05); x.quadraticCurveTo(cxH, hy0 + ry * 0.5, hx1 - rx * 0.1, hy0 + ry * 0.05); x.lineTo(hx1 - rx * 0.1, hy0 - 6); x.lineTo(hx0 + rx * 0.1, hy0 - 6); x.closePath(); x.fill(); x.stroke();
-          x.fillStyle = hairC; x.beginPath(); x.ellipse(cxH, hy0 + ry * 0.16, rx * 0.16, ry * 0.1, 0, 0, 6.283); x.fill();
-        }
-      }
-      if (sp.chest) {
-        chestFill(); const [x0, y0, x1, y1] = sp.chest, mid = (x0 + x1) / 2; x.textAlign = 'center'; x.textBaseline = 'middle';
-        const col = sp.kind === 'f' && native ? '#1f6b3a' : k.trim;
-        const bw = sp.kind === 'bowl'; // the bowler's hand and ball sit low on the shirt: keep the print above them
-        if (k.surname) { fitText(x, k.surname.toUpperCase(), x1 - x0, 800, 15); say(k.surname.toUpperCase(), mid, y0 - (bw ? 16 : 10), '#fff', 'rgba(15,20,30,0.8)', 3); }
-        if (k.num !== undefined && k.num !== null) { x.font = `900 ${bw ? 28 : 34}px system-ui,Arial,sans-serif`; say(String(k.num), mid, bw ? y0 + 10 : y1 + 6, col, 'rgba(15,20,30,0.85)', 4); }
-      }
+    if (prints) { // surname and number on the back
+      if (sp.wipe) cover(sp.wipe);
+      if (sp.name && k.surname) { const [x0, y0, x1, y1] = sp.name, t = k.surname.toUpperCase(); fitText(x, t, x1 - x0, 900, y1 - y0); say(t, (x0 + x1) / 2, (y0 + y1) / 2 + 1, '#fff', OLt, 3); }
+      if (sp.num && k.num !== undefined && k.num !== null) { const [x0, y0, x1, y1] = sp.num, t = String(k.num); fitText(x, t, x1 - x0, 900, y1 - y0); say(t, (x0 + x1) / 2, (y0 + y1) / 2 + 2, ink, OLt, 4); }
     }
     SPC.set(key, c); return c;
   }
   const SPRITE_POSES = {
     ump: { ump_stand: 'umpire' },
-    striker: { bat_ns: 'batter', bat_wait: 'batter', stand: 'batter' }, ns: { bat_ns: 'batter', bat_wait: 'batter', stand: 'batter' },
-    bowler: { stand: 'bowler', bowl_run: 'bowler', ready: 'bowler' },
+    striker: { bat_stance: 'batter', bat_ns: 'batter', bat_wait: 'batter', stand: 'batter' }, ns: { bat_ns: 'batter', bat_wait: 'batter', stand: 'batter' },
+    bowler: { stand: 'bowler', bowl_run: 'bowler', bowl_deliver: 'bowler', ready: 'bowler' },
     f: { ready: 'fielder', stand: 'fielder' }, keeper: { keeper: 'fielder', ready: 'fielder', stand: 'fielder' },
   };
-  function drawSprite(ctx, cam, e) {
-    const name = (SPRITE_POSES[e.role] || {})[e.pose]; if (!name) return false;
-    const sp = SPR[name]; if (!sp.ok) return false;
+  const spriteFor = e => { const n = (SPRITE_POSES[e.role] || {})[e.pose]; return n && SPR[n].f.ok && SPR[n].b.ok ? n : null; };
+  function drawSprite(ctx, cam, e, name, alpha = 1) {
     const look = e.kit.look || {}, hs = look.h || 1;
     const foot = cam.project({ x: e.x, y: e.y || 0, z: e.z }); if (!foot || foot.s < 0.6) return false;
-    const toCam = { x: cam.pos.x - e.x, z: cam.pos.z - e.z }, fwd = { x: Math.sin(e.face), z: Math.cos(e.face) };
-    const back = (fwd.x * toCam.x + fwd.z * toCam.z) / (Math.hypot(toCam.x, toCam.z) || 1) < -0.25;
-    const flip = (!!e.mirror) !== back; // the bat swaps hands for left-handers and when seen from behind
-    const c = spriteCanvas(sp, e.kit, back, flip);
+    // which side faces the camera: the striker's stance is side-on, so judge him by the bowler's direction
+    const face = e.role === 'striker' && e.pose === 'bat_stance' ? 0 : e.face;
+    const toCam = { x: cam.pos.x - e.x, z: cam.pos.z - e.z }, fwd = { x: Math.sin(face), z: Math.cos(face) };
+    const back = (fwd.x * toCam.x + fwd.z * toCam.z) / (Math.hypot(toCam.x, toCam.z) || 1) < -0.15;
+    const sp = SPR[name][back ? 'b' : 'f'], flip = !!e.mirror; // left-handers / left-arm bowlers
+    const c = spriteCanvas(sp, e.kit, flip);
     const hpx = sp.h * hs * foot.s, wpx = hpx * c.width / c.height;
-    let cx = sp.cx; // the bat swaps hands for left-handers and when seen from behind
-    ctx.save(); ctx.imageSmoothingQuality = 'high';
+    ctx.save(); ctx.imageSmoothingQuality = 'high'; if (alpha < 1) ctx.globalAlpha *= alpha;
     ctx.translate(foot.x, foot.y);
-    if (flip) { ctx.scale(-1, 1); }
+    if (flip) ctx.scale(-1, 1);
     let bob = e.pose === 'ready' || e.pose === 'keeper' ? Math.sin((e.pt || 0) * 2.2) * 0.004 * hpx : 0;
-    if (e.pose === 'bowl_run') { // stride bounce and lean for the run-up
-      const ph = (e.pt || 0) * Math.PI; bob = -Math.abs(Math.sin(ph)) * 0.05 * hpx + 0.02 * hpx;
-      ctx.rotate(Math.sin(ph) * 0.035); ctx.scale(1 + Math.sin(ph * 2) * 0.015, 1);
+    if (e.pose === 'bowl_run') { // about 3 strides a second, whatever the pose clock runs at
+      const ph = (e.pt || 0) / (e.prate || 1) * Math.PI * 3.1, st = Math.sin(ph);
+      bob = -Math.abs(st) * 0.03 * hpx + 0.012 * hpx; ctx.rotate(st * 0.02);
     }
-    ctx.drawImage(c, -cx * wpx, -hpx + bob, wpx, hpx);
+    let arm = null;
+    if (e.pose === 'bowl_deliver') { // leap, land, follow through, with the bowling arm wheeling over the top
+      const t = Math.max(0, Math.min(1, e.pt || 0));
+      bob = t < 0.4 ? -Math.sin(t / 0.4 * Math.PI) * 0.07 * hpx : 0;
+      const sq = 1 - 0.05 * Math.sin(Math.max(0, Math.min(1, (t - 0.38) / 0.55)) * Math.PI); ctx.scale(1, sq);
+      const phi = (t - 0.62) * 10; // 0 = straight up at release
+      if (phi > -2.5 && phi < 2.5) arm = { phi, t };
+    }
+    const armDraw = () => { // drawn in image space: shoulder from the artwork, arm swinging in the plane facing the batter
+      const L = 0.33 * hpx, Sx = (sp.sh[0] - sp.cx) * wpx, Sy = -hpx * (1 - sp.sh[1]) + bob;
+      const Tx = Sx + (sp.sh[0] < 0.5 ? 1 : -1) * 0.05 * wpx * Math.cos(arm.phi), Ty = Sy - L * Math.cos(arm.phi);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 0.05 * hpx; ctx.beginPath(); ctx.moveTo(Sx, Sy - L * Math.cos(arm.phi - 0.5 * Math.sign(arm.phi || 1))); ctx.lineTo(Tx, Ty); ctx.stroke(); // swish
+      const mx = Sx + (Tx - Sx) * 0.4, my = Sy + (Ty - Sy) * 0.4;
+      ctx.strokeStyle = 'rgba(20,24,34,0.85)'; ctx.lineWidth = 0.062 * hpx; ctx.beginPath(); ctx.moveTo(Sx, Sy); ctx.lineTo(Tx, Ty); ctx.stroke();
+      ctx.strokeStyle = '#c98e66'; ctx.lineWidth = 0.042 * hpx; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(Tx, Ty); ctx.stroke();
+      ctx.strokeStyle = e.kit.shirt; ctx.lineWidth = 0.05 * hpx; ctx.beginPath(); ctx.moveTo(Sx, Sy); ctx.lineTo(mx, my); ctx.stroke();
+      if (arm.t < 0.62) { ctx.fillStyle = '#b3122a'; ctx.beginPath(); ctx.arc(Tx, Ty, 0.024 * hpx, 0, 6.283); ctx.fill(); }
+    };
+    // the arm is hidden behind the body for the half of the swing that is on the far side
+    const armBehind = arm && (back ? arm.phi > 1.4 : arm.phi < -1.4);
+    if (arm && armBehind) armDraw();
+    ctx.drawImage(c, -sp.cx * wpx, -hpx + bob, wpx, hpx);
+    if (arm && !armBehind) armDraw();
     ctx.restore();
     return true;
   }
   G.drawSprite = drawSprite;
+  // a short cross-fade whenever someone switches between the image and the animated figure (run-up -> delivery etc.)
+  const XFADE = 0.16;
   function drawPerson(ctx, cam, e, time) {
-    if (drawSprite(ctx, cam, e)) return;
+    const name = spriteFor(e);
+    // first frame, or the clock jumped back (replays): no fade
+    if (e._sprT === undefined || time < e._sprT - 0.01) { e._sprWant = name; e._sprPrev = name; e._sprT = -9; }
+    if (name !== e._sprWant) { e._sprPrev = e._sprWant; e._sprWant = name; e._sprT = time; }
+    const f = Math.max(0, Math.min(1, (time - e._sprT) / XFADE));
+    if (name) {
+      if (f < 1 && !e._sprPrev) { ctx.save(); ctx.globalAlpha *= 1 - f; drawFigure(ctx, cam, e, time); ctx.restore(); }
+      if (drawSprite(ctx, cam, e, name, f < 1 && !e._sprPrev ? f : 1)) return;
+      drawFigure(ctx, cam, e, time); return;
+    }
+    if (f < 1 && e._sprPrev) { ctx.save(); ctx.globalAlpha *= f; drawFigure(ctx, cam, e, time); ctx.restore(); drawSprite(ctx, cam, e, e._sprPrev, 1 - f); return; }
+    drawFigure(ctx, cam, e, time);
+  }
+  function drawFigure(ctx, cam, e, time) {
     const fn = POSES[e.pose] || POSES.stand;
     const J = build(fn(e.pt || 0, e.pp || {}, time));
     blendPose(e, J, time);
