@@ -400,7 +400,8 @@ window.G = window.G || {};
   const SPR = {
     batter: { src: 'assets/batter.webp', cx: 0.555, h: 1.86, chest: [67, 154, 130, 178], head: [58, 2, 140, 102], kind: 'bat' },
     umpire: { src: 'assets/umpire.webp', cx: 0.5, h: 1.84, head: [33, 40, 102, 106], brim: [12, 30, 124, 58], torso: [30, 112, 104, 214], kind: 'ump' },
-    fielder: { src: 'assets/fielder.webp', cx: 0.5, h: 1.62, chest: [74, 164, 156, 190], head: [68, 44, 162, 114], kind: 'f' },
+    bowler: { src: 'assets/bowler.webp', cx: 0.5, h: 1.82, chest: [60, 157, 130, 181], head: [48, 0, 140, 108], kind: 'bowl' },
+    fielder: { src: 'assets/fielder.webp', gloves: [[18, 218, 78, 286], [144, 218, 202, 286]], cx: 0.5, h: 1.62, chest: [74, 164, 156, 190], head: [68, 44, 162, 114], kind: 'f' },
   };
   for (const k of Object.keys(SPR)) { const sp = SPR[k]; sp.img = new Image(); sp.img.onload = () => { sp.ok = true; }; sp.img.src = sp.src; }
   const SPC = new Map();
@@ -410,12 +411,13 @@ window.G = window.G || {};
   // build (once) the canvas for one sprite / kit / side
   function spriteCanvas(sp, k, back, flip) {
     const team = sp.kind === 'ump' ? 'ump' : [k.shirt, k.sleeve, k.trim, k.helmetCol, k.chest].join('|');
-    const key = sp.src + '|' + team + (flip ? '|F' : '') + (back ? '|B|' + (k.num ?? '') + '|' + (k.surname || '') + '|' + ((k.look && k.look.hairCol) || '') : '');
+    const bare = sp.gloves && !k.gloves;
+    const key = sp.src + '|' + team + (flip ? '|F' : '') + (bare ? '|H' : '') + (back ? '|B|' + (k.num ?? '') + '|' + (k.surname || '') + '|' + ((k.look && k.look.hairCol) || '') : '');
     let c = SPC.get(key); if (c) return c;
     const im = sp.img, W = im.naturalWidth, H = im.naturalHeight;
     c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
     x.drawImage(im, 0, 0);
-    const native = sp.kind === 'ump' || (sp.kind === 'bat' && k.chest === 'INDIA' && k.shirt === '#1f5fd1') || (sp.kind === 'f' && k.chest === 'AUSTRALIA' && k.shirt === '#f3c614');
+    const native = sp.kind === 'ump' || ((sp.kind === 'bat' || sp.kind === 'bowl') && k.chest === 'INDIA' && k.shirt === '#1f5fd1') || (sp.kind === 'f' && k.chest === 'AUSTRALIA' && k.shirt === '#f3c614');
     if (!native) { // recolour the kit, keeping the artwork's shading
       const d = x.getImageData(0, 0, W, H), px = d.data;
       const shirt = hex(k.shirt), second = hex(k.sleeve || k.pants || '#333333'), trim = hex(k.trim || '#ffffff'), helm = hex(k.helmetCol || k.sleeve || '#222222');
@@ -424,10 +426,19 @@ window.G = window.G || {};
         const r = px[i], g = px[i + 1], b = px[i + 2], [h, sat, val] = hsv(r, g, b);
         let to = null, ref = 1;
         if (sp.kind === 'f') { if (h >= 38 && h <= 72 && sat > 0.45 && val > 0.45) { to = shirt; ref = 0.92; } else if (h >= 95 && h <= 175 && sat > 0.3) { to = second; ref = 0.45; } }
-        else { if (h >= 195 && h <= 240 && sat > 0.4 && val > 0.42) { to = shirt; ref = 0.8; } else if (h >= 200 && h <= 255 && sat > 0.3 && val <= 0.42) { to = helm; ref = 0.3; } else if (h >= 8 && h <= 34 && sat > 0.72 && val > 0.7) { to = trim; ref = 0.95; } }
+        else { if (h >= 195 && h <= 240 && sat > 0.4 && val > 0.42) { to = shirt; ref = sp.kind === 'bowl' ? 0.78 : 0.8; } else if (h >= 200 && h <= 255 && sat > 0.3 && val <= 0.42) { to = helm; ref = 0.3; } else if (h >= 8 && h <= 34 && sat > 0.72 && val > 0.7) { to = trim; ref = 0.95; } }
         if (to) { const f = Math.min(1.35, val / ref); px[i] = Math.min(255, to[0] * f); px[i + 1] = Math.min(255, to[1] * f); px[i + 2] = Math.min(255, to[2] * f); }
       }
       x.putImageData(d, 0, 0);
+    }
+    if (bare) { // only the keeper wears gloves: paint the others' hands in skin
+      const sk = hex('#c98e66');
+      for (const [gx0, gy0, gx1, gy1] of sp.gloves) {
+        const d = x.getImageData(gx0, gy0, gx1 - gx0, gy1 - gy0), q = d.data;
+        for (let i = 0; i < q.length; i += 4) { if (q[i + 3] < 10) continue; const [h, sat, val] = hsv(q[i], q[i + 1], q[i + 2]);
+          if (val > 0.55 && sat < 0.38 && (h < 75 || sat < 0.08)) { const f = Math.min(1.12, val / 0.92); q[i] = sk[0] * f; q[i + 1] = sk[1] * f; q[i + 2] = sk[2] * f; } }
+        x.putImageData(d, gx0, gy0);
+      }
     }
     const say = (txt, cx, cy, fill, stroke, lw) => { x.save(); if (flip) { x.translate(cx, 0); x.scale(-1, 1); x.translate(-cx, 0); } x.lineWidth = lw; x.strokeStyle = stroke; x.lineJoin = 'round'; x.strokeText(txt, cx, cy); x.fillStyle = fill; x.fillText(txt, cx, cy); x.restore(); };
     const chestFill = () => { // cover the printed team name with plain shirt colour
@@ -449,7 +460,7 @@ window.G = window.G || {};
           for (let xx = 1; xx < w - 1; xx++) { const t = xx / (w - 1), o = (yy * w + xx) * 4; for (let ch = 0; ch < 3; ch++) q[o + ch] = q[L + ch] * (1 - t) + q[R + ch] * t; } }
         x.putImageData(d, tx0, ty0);
       }
-      const skin = sp.kind === 'bat' ? '#b98060' : px1(cxH, hy1 - 8);
+      const skin = sp.kind === 'bat' ? '#b98060' : sp.kind === 'ump' ? px1(cxH, hy1 - 8) : '#c98e66';
       x.save(); x.globalCompositeOperation = 'destination-out'; x.beginPath(); x.ellipse(cxH, cyH, rx * 1.04, ry * 1.04, 0, 0, 6.283); x.fill(); x.restore();
       x.lineWidth = 2.2; x.strokeStyle = OLc;
       if (sp.kind === 'bat') {
@@ -481,20 +492,21 @@ window.G = window.G || {};
       if (sp.chest) {
         chestFill(); const [x0, y0, x1, y1] = sp.chest, mid = (x0 + x1) / 2; x.textAlign = 'center'; x.textBaseline = 'middle';
         const col = sp.kind === 'f' && native ? '#1f6b3a' : k.trim;
-        if (k.surname) { fitText(x, k.surname.toUpperCase(), x1 - x0, 800, 15); say(k.surname.toUpperCase(), mid, y0 - 10, '#fff', 'rgba(15,20,30,0.8)', 3); }
-        if (k.num !== undefined && k.num !== null) { x.font = '900 34px system-ui,Arial,sans-serif'; say(String(k.num), mid, y1 + 6, col, 'rgba(15,20,30,0.85)', 4); }
+        const bw = sp.kind === 'bowl'; // the bowler's hand and ball sit low on the shirt: keep the print above them
+        if (k.surname) { fitText(x, k.surname.toUpperCase(), x1 - x0, 800, 15); say(k.surname.toUpperCase(), mid, y0 - (bw ? 16 : 10), '#fff', 'rgba(15,20,30,0.8)', 3); }
+        if (k.num !== undefined && k.num !== null) { x.font = `900 ${bw ? 28 : 34}px system-ui,Arial,sans-serif`; say(String(k.num), mid, bw ? y0 + 10 : y1 + 6, col, 'rgba(15,20,30,0.85)', 4); }
       }
     }
     SPC.set(key, c); return c;
   }
-  const SPRITE_POSES = { ump_stand: 'umpire', bat_ns: 'batter', bat_wait: 'batter', ready: 'fielder', keeper: 'fielder', stand: 'fielder' };
+  const SPRITE_POSES = {
+    ump: { ump_stand: 'umpire' },
+    striker: { bat_ns: 'batter', bat_wait: 'batter', stand: 'batter' }, ns: { bat_ns: 'batter', bat_wait: 'batter', stand: 'batter' },
+    bowler: { stand: 'bowler', bowl_run: 'bowler', ready: 'bowler' },
+    f: { ready: 'fielder', stand: 'fielder' }, keeper: { keeper: 'fielder', ready: 'fielder', stand: 'fielder' },
+  };
   function drawSprite(ctx, cam, e) {
-    let name = SPRITE_POSES[e.pose]; if (!name) return false;
-    if (e.role === 'ump') { if (name !== 'umpire') return false; }
-    else if (name === 'umpire') return false;
-    const isBat = e.role === 'striker' || e.role === 'ns';
-    if (e.pose === 'stand') name = isBat ? 'batter' : 'fielder';
-    if ((name === 'batter') !== isBat) return false;
+    const name = (SPRITE_POSES[e.role] || {})[e.pose]; if (!name) return false;
     const sp = SPR[name]; if (!sp.ok) return false;
     const look = e.kit.look || {}, hs = look.h || 1;
     const foot = cam.project({ x: e.x, y: e.y || 0, z: e.z }); if (!foot || foot.s < 0.6) return false;
@@ -507,7 +519,11 @@ window.G = window.G || {};
     ctx.save(); ctx.imageSmoothingQuality = 'high';
     ctx.translate(foot.x, foot.y);
     if (flip) { ctx.scale(-1, 1); }
-    const bob = e.pose === 'ready' || e.pose === 'keeper' ? Math.sin((e.pt || 0) * 2.2) * 0.004 * hpx : 0;
+    let bob = e.pose === 'ready' || e.pose === 'keeper' ? Math.sin((e.pt || 0) * 2.2) * 0.004 * hpx : 0;
+    if (e.pose === 'bowl_run') { // stride bounce and lean for the run-up
+      const ph = (e.pt || 0) * Math.PI; bob = -Math.abs(Math.sin(ph)) * 0.05 * hpx + 0.02 * hpx;
+      ctx.rotate(Math.sin(ph) * 0.035); ctx.scale(1 + Math.sin(ph * 2) * 0.015, 1);
+    }
     ctx.drawImage(c, -cx * wpx, -hpx + bob, wpx, hpx);
     ctx.restore();
     return true;

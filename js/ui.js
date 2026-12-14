@@ -105,15 +105,21 @@ window.G = window.G || {};
       const g = Gm(); if (!g.userBowling) return;
       if (g.phase === 'runup') { g.userLockMeter(); return; }
       if (g.phase !== 'preBall') return;
-      if (y > 140) { // arrows
-        const o = this.bowlOpts(), i = o.length === 3 ? (x < 115 ? 0 : x > 185 ? 2 : 1) : (x < 150 ? 0 : o.length - 1);
-        if (o[i]) { g.setDelivery(o[i].d.id); A.click(); }
-        return;
-      }
-      if (x < 165 && y < 95) { g.userBowlPress(); this.tutEvent && 0; }
+      if (y > 140) { this.swLock(!this._swLock); return; } // the swing arrows sweep by themselves: tap to lock (tap again to free)
+      if (x < 165 && y < 95) { this.swLock(true, true); g.userBowlPress(); this.tutEvent && 0; }
+    },
+    swLock(on, quiet) { if (this._swLock === on) return; this._swLock = on; this._swT0 = performance.now(); if (!quiet) A.click(); },
+    // while the bowler waits, the highlighted swing arrow sweeps left-right-left until the player locks it
+    sweepSwing() {
+      const g = Gm();
+      if (!g.userBowling || g.phase !== 'preBall') { if (g.phase !== 'runup') this._swLock = false; return; }
+      if (this._swLock) return;
+      const o = this.bowlOpts(); if (o.length < 2) return;
+      const n = o.length, seq = n === 3 ? [0, 1, 2, 1] : [0, 1], step = Math.floor((performance.now() - (this._swT0 || 0)) / 520);
+      const i = seq[step % seq.length] ?? 0; if (o[i] && (!g.delivery || g.delivery.id !== o[i].d.id)) g.setDelivery(o[i].d.id);
     },
     drawBowl() {
-      const g = Gm(); if ($('bowlPanel').classList.contains('hidden')) return;
+      const g = Gm(); this.sweepSwing(); if ($('bowlPanel').classList.contains('hidden')) return;
       const cv = $('bowlCv'), c = cv.getContext('2d'); c.clearRect(0, 0, 300, 260);
       const cx = 160, cy = 250, R = 150, a0 = Math.PI, a1 = Math.PI * 1.72, A2 = f => a0 + f * (a1 - a0);
       // arc track
@@ -135,14 +141,20 @@ window.G = window.G || {};
       opts.forEach((o, i) => {
         const ang = -Math.PI / 2 + (opts.length === 3 ? (i - 1) : (i ? 1 : -1)) * 0.55, L = 70;
         const sel = g.delivery && g.delivery.id === o.d.id, tx = ox + Math.cos(ang) * L, ty = oy + Math.sin(ang) * L;
-        c.strokeStyle = sel ? '#fff' : 'rgba(255,255,255,0.4)'; c.lineWidth = sel ? 8 : 6; c.lineCap = 'round';
+        const moving = g.phase === 'preBall' && !this._swLock;
+        c.strokeStyle = sel ? (moving ? '#ffd21a' : '#fff') : 'rgba(255,255,255,0.4)'; c.lineWidth = sel ? 8 : 6; c.lineCap = 'round';
         c.beginPath(); c.moveTo(ox + Math.cos(ang) * 14, oy + Math.sin(ang) * 14);
         c.quadraticCurveTo(ox + Math.cos(ang) * 40 + o.side * 10, oy + Math.sin(ang) * 40, tx, ty); c.stroke();
         c.fillStyle = c.strokeStyle; c.beginPath(); const h = 14;
         c.moveTo(tx + Math.cos(ang) * h, ty + Math.sin(ang) * h); c.lineTo(tx + Math.cos(ang + 2.4) * h, ty + Math.sin(ang + 2.4) * h); c.lineTo(tx + Math.cos(ang - 2.4) * h, ty + Math.sin(ang - 2.4) * h); c.fill();
       });
       c.fillStyle = '#fff'; c.font = '900 15px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
-      if (g.delivery) { c.fillText(g.delivery.label.toUpperCase(), ox, 256); }
+      if (g.delivery) { c.fillText((this._swLock || g.phase !== 'preBall' ? '\u{1F512} ' : '') + g.delivery.label.toUpperCase(), ox, 256); }
+      if (g.phase === 'preBall' && opts.length > 1) {
+        c.font = '900 13px system-ui,sans-serif'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.6)';
+        const t = this._swLock ? 'SWING LOCKED \u00b7 TAP TO CHANGE' : 'TAP HERE TO LOCK SWING';
+        c.strokeText(t, ox, 146); c.fillStyle = this._swLock ? '#7dffb0' : '#ffd21a'; c.fillText(t, ox, 146);
+      }
       // bowl / release prompt
       if (g.phase === 'preBall') {
         c.fillStyle = '#ff5a3c'; c.beginPath(); c.roundRect ? c.roundRect(18, 30, 130, 52, 26) : c.rect(18, 30, 130, 52); c.fill();
@@ -638,7 +650,8 @@ window.G = window.G || {};
         if (k === ' ' || k === 'enter' || k === 'b') { e.preventDefault(); g.userBowlPress(); return; }
         if (g.phase === 'preBall') {
           const o = this.bowlOpts(), oi = ['1', '2', '3'].indexOf(k);
-          if (oi >= 0 && o[Math.min(oi, o.length - 1)]) g.setDelivery(o[Math.min(oi, o.length - 1)].d.id);
+          if (oi >= 0 && o[Math.min(oi, o.length - 1)]) { g.setDelivery(o[Math.min(oi, o.length - 1)].d.id); this.swLock(true); }
+          if (k === 's') this.swLock(!this._swLock);
           const step = { arrowleft: [-0.08, 0], arrowright: [0.08, 0], arrowup: [0, 0.4], arrowdown: [0, -0.4] }[k];
           if (step) { e.preventDefault(); g.aim.x = Math.max(-1.6, Math.min(1.6, g.aim.x + step[0])); g.aim.z = Math.max(0.3, Math.min(12, g.aim.z + step[1])); }
         }
