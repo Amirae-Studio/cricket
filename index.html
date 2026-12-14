@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b1530">
+<title>Willow Kings 2027</title>
+<!-- YouTube Playables SDK (must load before game scripts). Outside YouTube the game falls back to localStorage. -->
+<script src="https://www.youtube.com/game_api/v1"></script>
+<link rel="stylesheet" href="css/style.css?v=22">
+</head>
+<body>
+<div id="app">
+  <canvas id="cv"></canvas>
+
+  <!-- ================= HUD ================= -->
+  <div id="hud" class="hidden">
+    <div id="scorebar">
+      <div class="sb-main"><span id="sbTeam" class="sb-team">IND</span><span id="sbScore" class="sb-score">0/0</span><span id="sbOvers" class="sb-overs">0.0</span><span id="sbFree" class="sb-free hidden">FREE HIT</span></div>
+      <div id="sbTarget" class="sb-target"></div>
+      <div class="sb-row"><span id="sbBat1"></span></div>
+      <div class="sb-row dim"><span id="sbBat2"></span></div>
+      <div class="sb-row bowl"><span id="sbBowl"></span></div>
+      <div id="sbOver" class="sb-over"></div>
+    </div>
+    <div id="topbtns">
+      <button id="btnField" class="tbtn hidden" title="Field settings">FIELD</button>
+      <button id="btnCard" class="tbtn" title="Scorecard">CARD</button>
+      <button id="btnPause" class="tbtn" title="Pause">II</button>
+    </div>
+    <div id="speed" class="hidden"></div>
+    <div id="banner"></div>
+    <div id="toast"></div>
+    <div id="timing"></div>
+    <div id="reviews"></div>
+
+    <!-- batting -->
+    <div id="batPad" class="hidden">
+      <div id="modes" class="pro-only"><button data-mode="push">PUSH</button><button data-mode="stroke" class="sel">STROKE</button><button data-mode="loft">LOFT</button></div>
+      <div id="feet" class="pro-only">
+        <button id="bBack" class="ft f-top"><span class="ic">&#x2B06;</span>BACK<br>FOOT</button>
+        <button id="bSpecial" class="ft f-left"><span class="ic">&#x21BA;</span>SPECIAL</button>
+        <button id="bLeave" class="ft f-right"><span class="ic">&#x2715;</span>LEAVE</button>
+        <button id="bFront" class="ft f-bot"><span class="ic">&#x2B07;</span>FRONT<br>FOOT</button>
+      </div>
+      <div id="easyBtns" class="easy-only"><button id="eLeave">LEAVE</button><button id="eLoft">LOFT<small>in the air</small></button><button id="eHit">HIT<small>ground</small></button></div>
+    </div>
+    <div id="leftPad" class="hidden">
+      <div id="radarWrap" class="pro-only"><canvas id="radarCv" width="240" height="240"></canvas></div>
+      <div id="joyLbl">AUTO AIM</div>
+      <div id="moveBat" class="pro-only"><button id="mvL">&#x276E;&#x276E;</button><span>MOVE<br>BATSMAN</span><button id="mvR">&#x276F;&#x276F;</button></div>
+      <div id="joy"><canvas id="joyCv" width="300" height="300"></canvas></div>
+    </div>
+    <div id="tbar" class="hidden"><div class="tb-track"><span class="e">EARLY</span><span class="p">PERFECT</span><span class="l">LATE</span></div><div id="tbMark"></div></div>
+    <div id="pracTag" class="hidden"><span id="pracTxt"></span><button id="pracSkip">NEXT &#9654;</button><button id="pracExit">EXIT</button></div>
+    <div id="countdown" class="hidden"></div>
+    <button id="btnReady" class="hidden">READY<small>bowler runs in</small></button>
+    <div id="coach" class="hidden"><div class="co-who">COACH</div><div id="coTxt"></div><div class="co-btns"><button id="coNext">NEXT &#9654;</button></div></div>
+    <button id="btnRun" class="hidden">RUN</button>
+    <button id="btnDive" class="hidden">DIVE!</button>
+    <div id="runCount" class="hidden"></div>
+
+    <!-- bowling -->
+    <div id="bowlPanel" class="hidden">
+      <div id="bowlHint">Tap the pitch to aim &middot; pick swing</div>
+      <canvas id="bowlCv" width="300" height="260"></canvas>
+    </div>
+    <div id="meter" class="hidden"></div><button id="btnLock" class="hidden"></button>
+
+    <!-- replay / DRS -->
+    <div id="replayTag" class="hidden"><span class="rec"></span>REPLAY<button id="btnSkip">SKIP &#9654;</button></div>
+    <div id="drsPrompt" class="hidden"><div class="dp-title">REVIEW THIS DECISION?</div><div id="dpLeft"></div><div class="dp-bar"><div id="dpFill"></div></div><div class="dp-btns"><button id="dpYes">REVIEW (DRS)</button><button id="dpNo">ACCEPT</button></div></div>
+    <div id="drsPanel" class="hidden"><div class="drs-head"><span class="drs-logo">DRS</span><span id="drsTitle">BALL TRACKING</span></div><div id="drsRows"></div><canvas id="edgeCv" width="320" height="90" class="hidden"></canvas><div id="drsFinal"></div></div>
+    <div id="wkCard" class="hidden"></div>
+    <div id="overSum" class="hidden"></div>
+  </div>
+
+  <!-- ================= SCREENS ================= -->
+  <div id="menu" class="screen">
+    <div class="logo"><div class="l1">WILLOW</div><div class="l2">KINGS</div><div class="l3">2027</div></div>
+    <div class="menu-btns">
+      <button class="big" id="mPlay">PLAY MATCH</button>
+      <button class="big alt" id="mPractice">PRACTICE NETS</button>
+      <button id="mCtrl">CONTROLS: EASY</button>
+      <button id="mHow">HOW TO PLAY</button>
+      <button id="mSound">SOUND: ON</button>
+    </div>
+    <div id="mStats" class="stats"></div>
+  </div>
+
+  <div id="setup" class="screen hidden">
+    <h2>MATCH SETUP</h2>
+    <div class="lbl">YOUR TEAM</div><div id="teamsA" class="teams"></div>
+    <div class="lbl">OPPONENT</div><div id="teamsB" class="teams"></div>
+    <div class="lbl">OVERS</div><div id="oversSel" class="chips"></div>
+    <div class="lbl">DIFFICULTY</div><div id="diffSel" class="chips"></div>
+    <div class="row-btns"><button id="sBack">BACK</button><button class="big" id="sGo">TOSS &#9654;</button></div>
+  </div>
+
+  <div id="toss" class="screen hidden">
+    <h2>THE TOSS</h2>
+    <div id="tossInfo">Call it in the air!</div>
+    <div class="coin-wrap"><div id="coin"><div class="face h">H</div><div class="face t">T</div></div></div>
+    <div id="tossCall" class="row-btns"><button id="tH">HEADS</button><button id="tT">TAILS</button></div>
+    <div id="tossDecide" class="row-btns hidden"><button id="tBat">BAT FIRST</button><button id="tBowl">BOWL FIRST</button></div>
+    <div id="tossGo" class="row-btns hidden"><button class="big" id="tStart">START MATCH &#9654;</button></div>
+  </div>
+
+  <div id="bowlerSel" class="screen hidden modal"><h2>CHOOSE BOWLER</h2><div id="bowlerList"></div></div>
+
+  <div id="fieldEd" class="screen hidden modal">
+    <h2>FIELD PLACEMENT</h2>
+    <div class="chips" id="fieldPresets"><button data-f="attacking">ATTACKING</button><button data-f="balanced">BALANCED</button><button data-f="defensive">DEFENSIVE</button></div>
+    <canvas id="fieldCv" width="320" height="320"></canvas>
+    <div class="hint">Drag any fielder to a new position</div>
+    <div class="row-btns"><button class="big" id="fDone">DONE</button></div>
+  </div>
+
+  <div id="card" class="screen hidden modal"><h2>SCORECARD</h2><div id="cardBody"></div><div class="row-btns"><button class="big" id="cClose">CLOSE</button></div></div>
+  <div id="pause" class="screen hidden modal"><h2>PAUSED</h2><div class="menu-btns"><button class="big" id="pResume">RESUME</button><button id="pCard">SCORECARD</button><button id="pSound">SOUND: ON</button><button id="pCtrl">CONTROLS: EASY</button><button id="pQuit">QUIT TO MENU</button></div></div>
+  <div id="break" class="screen hidden modal"><h2>INNINGS BREAK</h2><div id="breakBody"></div><div class="row-btns"><button class="big" id="bGo">START CHASE &#9654;</button></div></div>
+  <div id="result" class="screen hidden modal"><h2 id="resTitle">RESULT</h2><div id="resBody"></div><div class="row-btns"><button id="rCard">SCORECARD</button><button class="big" id="rAgain">PLAY AGAIN</button><button id="rMenu">MENU</button></div></div>
+  <div id="pracDone" class="screen hidden modal">
+    <h2>NETS DONE!</h2>
+    <p class="pd-txt">Nice batting! You know the controls now. Ready for a real match?</p>
+    <div class="row-btns"><button class="big" id="pdPlay">PLAY MATCH</button><button id="pdAgain">PRACTICE AGAIN</button><button id="pdMenu">MENU</button></div>
+  </div>
+  <div id="firstTime" class="screen hidden modal">
+    <h2>FIRST TIME?</h2>
+    <p class="pd-txt">Try the batting nets first. The coach stops the game and shows you each control, step by step. Nothing counts.</p>
+    <div class="row-btns"><button class="big" id="ftPrac">PRACTICE FIRST</button><button id="ftSkip">SKIP &amp; PLAY</button></div>
+  </div>
+  <div id="howto" class="screen hidden modal">
+    <h2>HOW TO PLAY</h2>
+    <div class="howbody">
+      <h3>Batting</h3>
+      <p>New? Play <b>PRACTICE NETS</b> first: a coach teaches batting step by step. Before every ball you can take your time to aim and pick a shot, then tap <b>READY</b>.</p>
+      <p>The <b>yellow ring</b> on the pitch shows where the bowler will land the ball (exact on Easy, rough on Hard).</p>
+      <p><b>Aim (left):</b> drag the <b>joystick</b> towards where you want the ball to go on screen. The small <b>radar</b> above it shows fielders: green = <b>GAP!</b>, red = fielder in the way. Centre = auto aim. Use <b>MOVE BATSMAN</b> to shuffle across the crease before the ball.</p>
+      <p><b>Shot (right):</b> pick <b>PUSH</b> (soft, for singles), <b>STROKE</b> (along the ground) or <b>LOFT</b> (in the air). Then press <b>FRONT FOOT</b> for full balls (drives, flicks) or <b>BACK FOOT</b> for short balls (pulls, cuts, punches), <b>just before</b> the ball reaches you. <b>SPECIAL</b> = sweep (aim off side for a reverse sweep). The EARLY / PERFECT / LATE bar shows your timing.</p>
+      <p>Keys: <b>Arrows</b> aim &middot; <b>1 2 3</b> push/stroke/loft &middot; <b>Space</b> front foot &middot; <b>K</b> back foot &middot; <b>V</b> special &middot; <b>L</b> leave &middot; <b>A / D</b> move batsman &middot; <b>C</b> auto aim &middot; <b>R</b> run <b>R</b> run. Green RUN = safe.</p>middot; <b>X</b> dive. Green RUN = safe. Tap red <b>DIVE!</b> near the crease to make your ground on a tight run.</p>
+      <h3>Bowling</h3>
+      <p>Choose a delivery (<b>1-6</b>), tap the pitch to set line &amp; length, press <b>BOWL</b>, then stop the moving needle in the green zone (<b>Space</b>). Red edge = no-ball and a free hit.</p>
+      <p>Pace: stock, inswing, outswing, yorker, bouncer, slower. Spin: stock turn, wrong'un, arm ball, top-spin, flight, quicker. Use <b>FIELD</b> to change field settings.</p>
+      <h3>Umpire &amp; DRS</h3>
+      <p>Close LBW and caught-behind appeals go to the umpire. Think he got it wrong? Hit <b>REVIEW</b> - ball tracking and edge detection decide. Each side has 2 reviews; umpire's call keeps your review.</p>
+    </div>
+    <div class="row-btns"><button class="big" id="hClose">GOT IT</button></div>
+  </div>
+</div>
+<script src="js/platform.js?v=22"></script>
+<script src="js/data.js?v=22"></script>
+<script src="js/engine.js?v=22"></script>
+<script src="js/game.js?v=22"></script>
+<script src="js/ui.js?v=22"></script>
+<script src="js/main.js?v=22"></script>
+</body>
+</html>
